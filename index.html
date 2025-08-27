@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manga Translator Pro</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+    body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 20px;
+        background-color: #f0f2f5;
+        color: #333;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    .container {
+        width: 100%;
+        max-width: 900px;
+        background: #fff;
+        padding: 25px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    h1 {
+        text-align: center;
+        margin-bottom: 25px;
+        font-size: 26px;
+        color: #1877f2;
+    }
+    .controls {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        margin-bottom: 10px;
+        padding: 20px;
+        background-color: #f7f7f7;
+        border-radius: 8px;
+    }
+    .main-controls {
+        display: flex;
+        gap: 15px;
+        justify-content: center;
+        align-items: center;
+        width: 100%;
+        flex-wrap: wrap;
+    }
+    .main-controls button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .ocr-controls {
+        display: flex;
+        gap: 20px;
+        justify-content: center;
+        align-items: center;
+        width: 100%;
+        flex-wrap: wrap;
+        margin-top: 10px;
+    }
+    .ocr-controls select, .ocr-controls label {
+        padding: 5px;
+        border-radius: 4px;
+        border: 1px solid #ccc;
+        font-size: 14px;
+    }
+    .ocr-controls label {
+        border: none;
+        font-weight: bold;
+    }
+    .opacity-control {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-size: 14px;
+        width: 100%;
+        margin-top: 10px;
+    }
+    #opacitySlider {
+        width: 150px;
+    }
+    .canvas-container {
+        position: relative;
+        margin: 20px auto;
+        border: 2px solid #ccc;
+        overflow: auto;
+        background-color: #fafafa;
+        width: 100%;
+        height: 600px;
+        display: flex;
+        justify-content: flex-start;
+        align-items: flex-start;
+    }
+    #displayCanvas {
+        display: block;
+        cursor: crosshair;
+        transform-origin: top left;
+    }
+    #overlay-container {
+        position: absolute;
+        top: 0;
+        left: 0;
+        pointer-events: none;
+        transform-origin: top left;
+    }
+    .translation-overlay {
+        position: absolute;
+        color: black;
+        text-align: center;
+        box-sizing: border-box;
+        padding: 3px;
+        overflow: hidden;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        font-family: 'Comic Sans MS', 'Anime Ace', sans-serif;
+        font-weight: bold;
+        cursor: pointer;
+        pointer-events: all;
+    }
+    .translation-overlay.editing {
+        border: 2px dashed #007bff;
+        background-color: rgba(255, 255, 255, 0.95) !important;
+        cursor: text;
+    }
+    .zoom-controls {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 5px;
+        margin-top: 5px;
+    }
+    .zoom-controls button {
+        font-weight: bold;
+        width: 45px;
+        height: 30px;
+        padding: 0;
+        line-height: 30px;
+        text-align: center;
+    }
+    .instruction-text {
+        text-align: center;
+        color: #666;
+        font-size: 14px;
+        margin-top: 10px;
+    }
+    button {
+        padding: 10px 22px;
+        font-size: 16px;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        transition: background-color 0.3s;
+    }
+    #processAreaBtn { background-color: #1877f2; }
+    #processAreaBtn:hover:not(:disabled) { background-color: #166fe5; }
+    #downloadBtn { background-color: #28a745; }
+    #downloadBtn:hover:not(:disabled) { background-color: #218838; }
+    #undoBtn { background-color: #ffc107; color: black; }
+    #undoBtn:hover:not(:disabled) { background-color: #e0a800; }
+    button:disabled {
+        background-color: #ccc;
+        cursor: not-allowed;
+    }
+    .loader-overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: rgba(0, 0, 0, 0.7);
+        display: none; justify-content: center; align-items: center;
+        z-index: 1000; color: white; flex-direction: column;
+    }
+    .spinner {
+        border: 8px solid #f3f3f3; border-top: 8px solid #1877f2;
+        border-radius: 50%; width: 60px; height: 60px;
+        animation: spin 1s linear infinite;
+    }
+    #loader-text {
+        margin-top: 20px;
+        font-size: 18px;
+        font-weight: bold;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Manga Translator Pro</h1>
+        <div class="controls">
+            <div class="main-controls">
+                <input type="file" id="imageInput" accept="image/*">
+                <button type="button" id="processAreaBtn" disabled>Proses Area</button>
+                <button type="button" id="downloadBtn" disabled>Unduh Hasil</button>
+                <button type="button" id="undoBtn" title="Hapus Seleksi/Hasil Terakhir">Undo</button>
+            </div>
+            <div class="ocr-controls">
+                <div>
+                    <label for="langSelect">Bahasa Teks:</label>
+                    <select id="langSelect">
+                        <option value="jpn" selected>Jepang</option>
+                        <option value="eng">Inggris</option>
+                        <option value="kor">Korea</option>
+                        <option value="chi_sim">Mandarin</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="psmSelect">Mode Deteksi:</label>
+                    <select id="psmSelect">
+                        <option value="3">Otomatis (Default)</option>
+                        <option value="11">Teks Tersebar (Untuk Komik)</option>
+                        <option value="6">Satu Blok Teks</option>
+                    </select>
+                </div>
+            </div>
+            <div class="opacity-control">
+                <label for="opacitySlider">Transparansi Latar:</label>
+                <input type="range" id="opacitySlider" min="0" max="1" step="0.1" value="1">
+                <span id="opacityValue">100%</span>
+            </div>
+        </div>
+        <div class="canvas-container" id="canvas-container">
+             <canvas id="displayCanvas"></canvas>
+             <div id="overlay-container"></div>
+        </div>
+        <div class="zoom-controls">
+            <button type="button" id="zoomOutBtn" title="Zoom Out">-</button>
+            <button type="button" id="zoomResetBtn" title="Reset Zoom">100%</button>
+            <button type="button" id="zoomInBtn" title="Zoom In">+</button>
+        </div>
+        <p class="instruction-text">Drag untuk memilih. Tahan <b>Shift</b> untuk memilih banyak. Tahan <b>Alt</b> untuk menggeser. <b>Klik Kanan</b> pada seleksi untuk menghapus.</p>
+    </div>
+    <div class="loader-overlay" id="loader">
+        <div class="spinner"></div>
+        <p id="loader-text">Memproses...</p>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
